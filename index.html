@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scam Detector · 詐騙訊息辨識 · Nhận diện tin nhắn lừa đảo</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --ink: #1d2130; --muted: #6b7185; --line: #e3e6ef;
+    --accent: #3d5afe; --red: #e5383b; --orange: #f08c00; --green: #2b9348;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); line-height: 1.55; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 48px; }
+  header h1 { font-size: 1.7rem; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  label { font-weight: 600; display: block; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 170px; resize: vertical; font: inherit; padding: 12px; border: 1px solid var(--line);
+             border-radius: 10px; outline: none; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(61,90,254,.15); }
+  .buttons { display: flex; gap: 10px; margin-top: 12px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+  .primary { background: var(--accent); color: #fff; flex: 2; font-weight: 600; }
+  .secondary { background: #eceef5; color: var(--ink); flex: 1; }
+  .status { font-size: .85rem; color: var(--muted); margin-top: 10px; min-height: 1.3em; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+  .verdict { font-size: 1.35rem; font-weight: 700; margin: 0 0 10px; }
+  .bar { height: 12px; background: #eceef5; border-radius: 99px; overflow: hidden; margin: 8px 0 4px; }
+  .bar > div { height: 100%; border-radius: 99px; transition: width .4s; }
+  .pct { display: flex; justify-content: space-between; font-size: .9rem; color: var(--muted); }
+  .advice { margin: 14px 0; }
+  .signals h3 { font-size: 1rem; margin: 14px 0 6px; }
+  .signals ul { margin: 0; padding-left: 20px; }
+  code { background: #f1f3f8; padding: 1px 6px; border-radius: 6px; word-break: break-all; }
+  .detail { font-size: .8rem; color: var(--muted); border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+  .examples { margin-top: 20px; }
+  .examples h2 { font-size: 1rem; margin: 0 0 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font-size: .88rem;
+          max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip:hover { border-color: var(--accent); }
+  footer { margin-top: 28px; font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🛡️ Nhận diện tin nhắn lừa đảo · 詐騙訊息辨識 · Scam Detector</h1>
+    <p>Hỗ trợ <b>中文（繁體）· Tiếng Việt · English</b>. AI chạy ngay trên trình duyệt của bạn, nên tin nhắn không bị gửi đi đâu cả.</p>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <label for="o-nhap">Dán tin nhắn cần kiểm tra · 貼上訊息 · Paste a message</label>
+      <textarea id="o-nhap" placeholder="Ví dụ: 【中華郵政】您的包裹地址不完整，請點擊連結更新資料…"></textarea>
+      <div class="buttons">
+        <button class="secondary" id="nut-xoa">Xóa · 清除 · Clear</button>
+        <button class="primary" id="nut-kiem-tra">Kiểm tra · 檢查 · Check</button>
+      </div>
+      <div class="status" id="trang-thai">⏳ Đang tải mô hình…</div>
+    </section>
+
+    <section class="card" id="ket-qua">
+      <div class="empty">👈 Dán một tin nhắn rồi bấm <b>Kiểm tra</b></div>
+    </section>
+  </div>
+
+  <section class="examples">
+    <h2>Ví dụ · 範例 · Examples</h2>
+    <div class="chips" id="vi-du"></div>
+  </section>
+
+  <footer>
+    Mô hình kết hợp: <b>V1</b> TF-IDF ký tự + Logistic Regression · <b>V2</b> embedding đa ngôn ngữ
+    (paraphrase-multilingual-MiniLM-L12-v2) + Logistic Regression · bộ kiểm tra link đáng ngờ.<br>
+    ⚠️ Kết quả do AI dự đoán và có thể sai. Khi nghi ngờ, hãy gọi <b>165</b> (Đài Loan) hoặc <b>113</b> (Việt Nam).
+  </footer>
+</div>
+
+<script type="module">
+import { chuanBiV1, xacSuatV1, xacSuatV2, kiemTraDauHieu, ketHop } from "./mo_hinh.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const VI_DU = [
+  "【中華郵政】您的包裹地址不完整，無法投遞，請點擊 http://post-tw.cc 更新資料",
+  "老師帶單穩賺不賠，每月保證獲利30%，加LINE：@stock888 立即入群",
+  "今天晚上一起吃飯嗎？我七點下班",
+  "[Vietcombank] Tài khoản của quý khách tạm ngưng, xác thực tại http://vcb-xacthuc.com",
+  "Mẹ ơi con đổi số rồi, mẹ chuyển giúp con 5 triệu đóng học phí gấp nhé",
+  "Tối nay đi ăn lẩu không? 7 giờ nhé",
+  "Congratulations! You've won a $1000 gift card. Click bit.ly/xyz to claim",
+];
+
+const MO_TA = {
+  rut_gon: (l) => `🔗 <b>Link rút gọn</b> <code>${esc(l)}</code>: che giấu địa chỉ thật của trang web`,
+  duoi_la: (l) => `🔗 <b>Tên miền đuôi lạ</b> <code>${esc(l)}</code>: hay được dùng cho web lừa đảo`,
+  gia_dang: (l) => `🔗 <b>Tên miền giả dạng</b> <code>${esc(l)}</code>: bắt chước ngân hàng hoặc bưu điện`,
+  co_link: (l) => `🔗 Có đường link <code>${esc(l)}</code>: chỉ bấm nếu chắc chắn đó là trang chính thức`,
+  lien_he: () => `💬 <b>Yêu cầu chuyển sang LINE / Zalo / Telegram</b>: thủ đoạn thường gặp của kẻ lừa đảo`,
+};
+
+let v1 = null, v2 = null, encoder = null, v2Loi = false;
+
+// 1) Tải tham số V1, V2 (nhẹ, khoảng 300 KB)
+const m = await (await fetch("./mo_hinh.json")).json();
+v1 = chuanBiV1(m);
+v2 = m.v2;
+$("trang-thai").textContent = "✅ V1 sẵn sàng · ⏳ đang tải mô hình ngữ nghĩa V2 (~120 MB, chỉ tải lần đầu)…";
+
+// 2) Tải mô hình embedding đa ngôn ngữ V2 (chạy nền)
+(async () => {
+  try {
+    const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+    encoder = await pipeline("feature-extraction", m.v2.encoder, {
+      dtype: "q8",
+      progress_callback: (p) => {
+        if (p.status === "progress" && p.file && p.file.endsWith(".onnx"))
+          $("trang-thai").textContent = `✅ V1 sẵn sàng · ⏳ đang tải V2: ${Math.round(p.progress)}%`;
+      },
+    });
+    $("trang-thai").textContent = "✅ Đã sẵn sàng đầy đủ (V1 + V2 + kiểm tra link)";
+    if ($("o-nhap").value.trim()) kiemTra();
+  } catch (e) {
+    console.error(e);
+    v2Loi = true;
+    $("trang-thai").textContent = "⚠️ Không tải được mô hình V2, hệ thống đang chạy với V1 + kiểm tra link.";
+  }
+})();
+
+async function kiemTra() {
+  const tin = $("o-nhap").value.trim();
+  if (!tin) { $("ket-qua").innerHTML = '<div class="empty">👈 Hãy dán một tin nhắn vào ô bên trái.</div>'; return; }
+
+  const p1 = xacSuatV1(tin, v1);
+  let p2 = null;
+  if (encoder) {
+    const out = await encoder(tin.slice(0, 500), { pooling: "mean", normalize: true });
+    p2 = xacSuatV2(out.data, v2);
+  }
+  const { canhBao, linkNguyHiem } = kiemTraDauHieu(tin);
+  const p = ketHop(p1, p2, linkNguyHiem);
+
+  let mau, ketLuan, loiKhuyen;
+  if (p >= 0.7) {
+    mau = "var(--red)"; ketLuan = "🔴 Nguy cơ lừa đảo CAO";
+    loiKhuyen = "<b>Không</b> bấm link, <b>không</b> chuyển tiền, <b>không</b> cung cấp mã OTP hay mật khẩu.<br>🇹🇼 Gọi <b>165</b> (反詐騙專線) · 🇻🇳 Gọi <b>113</b> hoặc báo cho ngân hàng của bạn";
+  } else if (p >= 0.5) {
+    mau = "var(--orange)"; ketLuan = "🟠 Đáng ngờ, hãy cẩn thận";
+    loiKhuyen = "Hãy xác minh qua <b>kênh chính thức</b> (gọi số tổng đài in trên thẻ hoặc trên website) trước khi làm theo.";
+  } else {
+    mau = "var(--green)"; ketLuan = "🟢 Có vẻ an toàn";
+    loiKhuyen = "Mô hình không thấy dấu hiệu lừa đảo rõ ràng, nhưng vẫn nên cẩn thận với yêu cầu chuyển tiền.";
+  }
+
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  $("ket-qua").innerHTML = `
+    <p class="verdict" style="color:${mau}">${ketLuan}</p>
+    <div class="bar"><div style="width:${pct(p)};background:${mau}"></div></div>
+    <div class="pct"><span>⚠️ Lừa đảo · 詐騙 · Scam: <b>${pct(p)}</b></span><span>✅ ${pct(1 - p)}</span></div>
+    <p class="advice">${loiKhuyen}</p>
+    ${canhBao.length ? `<div class="signals"><h3>Dấu hiệu phát hiện được</h3><ul>${canhBao.map((c) => `<li>${MO_TA[c.loai](c.link)}</li>`).join("")}</ul></div>` : ""}
+    <div class="detail">Chi tiết: V1 (ký tự) = ${pct(p1)} · V2 (ngữ nghĩa) = ${p2 === null ? (v2Loi ? "không khả dụng" : "đang tải…") : pct(p2)} · Kết quả cuối = ${pct(p)}</div>`;
+}
+
+$("nut-kiem-tra").addEventListener("click", kiemTra);
+$("o-nhap").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) kiemTra(); });
+$("nut-xoa").addEventListener("click", () => {
+  $("o-nhap").value = "";
+  $("ket-qua").innerHTML = '<div class="empty">👈 Dán một tin nhắn rồi bấm <b>Kiểm tra</b></div>';
+});
+for (const t of VI_DU) {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = t; b.title = t;
+  b.addEventListener("click", () => { $("o-nhap").value = t; kiemTra(); });
+  $("vi-du").appendChild(b);
+}
+</script>
+</body>
+</html>
