@@ -1,0 +1,7 @@
+{
+  "builds": [
+    { "src": "index.html", "use": "@vercel/static" },
+    { "src": "mo_hinh.js", "use": "@vercel/static" },
+    { "src": "mo_hinh.json", "use": "@vercel/static" }
+  ]
+}
