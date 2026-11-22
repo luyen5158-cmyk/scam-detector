@@ -36,33 +36,27 @@ Tập test gồm 243 tin nhắn (30% dữ liệu, chia phân tầng theo ngôn n
 - V2 đôi khi bỏ sót tin có link lạ (ví dụ `http://post-tw.cc`), vì mô hình ngữ nghĩa không chú ý đến đường link. V1 và bộ quy tắc bù cho điểm yếu này, nên kết hợp cả ba cho kết quả tốt và cân bằng nhất.
 - Chỉ nhìn kết quả chung là chưa đủ: 188/243 tin test là tiếng Anh, nên con số chung chủ yếu phản ánh tiếng Anh. Vì vậy dự án đánh giá **riêng từng ngôn ngữ**.
 
-## Cấu trúc thư mục
+## Các file trong repo
 
-```
-├── notebooks/
-│   ├── nhan_dien_lua_dao_v1.ipynb   # Phiên bản 1: TF-IDF ký tự + Logistic Regression
-│   └── nhan_dien_lua_dao_v2.ipynb   # Phiên bản 2: embedding đa ngôn ngữ, so sánh V1/V2/V3
-├── data/
-│   └── du_lieu_v2.csv               # Dữ liệu tiếng Trung + tiếng Việt (cột: text, label, lang)
-├── web/                             # Bản web chạy trên trình duyệt (đang dùng cho demo)
-│   ├── index.html                   # Giao diện
-│   ├── mo_hinh.js                   # Logic V1 (tái hiện đúng cách scikit-learn tính), V2, bộ kiểm tra link
-│   └── mo_hinh.json                 # Tham số đã huấn luyện (12.010 cụm ký tự, IDF, hệ số)
-└── gradio/                          # Bản Python (Gradio) để chạy trong Google Colab
-    ├── app.py
-    └── requirements.txt
-```
+| File | Nội dung |
+|---|---|
+| `nhan_dien_lua_dao_v1.ipynb` | Phiên bản 1: TF-IDF ký tự + Logistic Regression |
+| `nhan_dien_lua_dao_v2.ipynb` | Phiên bản 2: embedding đa ngôn ngữ, so sánh V1/V2/V3, xuất mô hình |
+| `du_lieu_v2.csv` | Dữ liệu tiếng Trung + tiếng Việt (cột: `text`, `label`, `lang`) |
+| `index.html` | Giao diện web chạy trên trình duyệt (đang dùng cho demo) |
+| `mo_hinh.js` | Logic V1 (tái hiện đúng cách scikit-learn tính), V2, bộ kiểm tra link |
+| `mo_hinh.json` | Tham số đã huấn luyện (12.010 cụm ký tự, IDF, hệ số) |
+| `app.py`, `requirements.txt` | Bản Python (Gradio) để chạy trong Google Colab |
 
 ## Cách chạy
 
 **Huấn luyện mô hình (Google Colab):**
-1. Mở `notebooks/nhan_dien_lua_dao_v2.ipynb` trên [Google Colab](https://colab.research.google.com).
-2. Chạy tất cả các ô. Khi được hỏi file, tải lên `data/du_lieu_v2.csv`, sau đó tải lên file `spam.csv` (hoặc file `.zip`) của bộ [SMS Spam Collection](https://www.kaggle.com/datasets/uciml/sms-spam-collection-dataset).
+1. Mở `nhan_dien_lua_dao_v2.ipynb` trên [Google Colab](https://colab.research.google.com).
+2. Chạy tất cả các ô. Khi được hỏi file, tải lên `du_lieu_v2.csv`, sau đó tải lên file `spam.csv` (hoặc file `.zip`) của bộ [SMS Spam Collection](https://www.kaggle.com/datasets/uciml/sms-spam-collection-dataset).
 3. Ô cuối notebook xuất mô hình thành `mo_hinh.json` để dùng cho trang web.
 
 **Chạy trang web trên máy:**
 ```bash
-cd web
 python3 -m http.server 8000
 # mở http://localhost:8000
 ```
