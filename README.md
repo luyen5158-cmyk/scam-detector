@@ -21,6 +21,19 @@ Hệ thống kết hợp 3 lớp:
 
 **Kết quả cuối (V3)** = trung bình xác suất của V1 và V2. Nếu phát hiện link nguy hiểm, mức rủi ro được nâng lên ít nhất 85%.
 
+## LINE Bot: kiểm tra link và mã QR
+
+Bot đối chiếu link (kể cả link trong ảnh mã QR) với danh sách trang lừa đảo của cảnh sát Đài Loan, trả lời bằng Việt, Anh, Trung. Không tìm thấy thì báo "chưa có ghi nhận" và hướng dẫn gọi 165.
+
+- Cập nhật dữ liệu hằng tháng: `python3 scripts/cap_nhat_165.py`, rồi commit `du_lieu_165/ten_mien.json`.
+- Kiểm thử: `npm install && node --test test/`
+- Khóa bí mật: xem `.env.example`.
+- Hạn chế: chưa mở link rút gọn; chưa phân tích ảnh chụp tin nhắn; chưa tra được số điện thoại, tài khoản, LINE ID.
+
+Nguồn dữ liệu (內政部警政署, data.gov.tw), theo [政府資料開放授權條款-第1版](https://data.gov.tw/license):
+- 內政部警政署 [165反詐騙諮詢專線_遭停止解析涉詐網站](https://data.gov.tw/dataset/176455)
+- 內政部警政署 [165反詐騙諮詢專線_假投資(博弈)網站](https://data.gov.tw/dataset/160055)
+
 ## Mô hình hiện tại (cập nhật 31/12/2026)
 
 `mo_hinh.json` được huấn luyện lại bằng `huan_luyen.py`, thêm SMS tiếng Việt thật và 56 câu trò chuyện tự soạn (`du_lieu_tro_chuyen.csv`, kèm bản viết thường).

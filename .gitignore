@@ -2,3 +2,7 @@ vendor/
 .DS_Store
 du_lieu/
 __pycache__/
+node_modules/
+.env
+.env.*
+!.env.example

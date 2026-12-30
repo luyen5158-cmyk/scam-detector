@@ -1,12 +1,14 @@
-// 🤖 LINE Bot: 詐騙檢查小幫手
-// Nhận tin nhắn từ LINE (webhook) → chạy mô hình V1 + bộ kiểm tra link → trả lời.
-//  - Chat riêng: luôn trả lời kết quả phân tích.
-//  - Nhóm chat: chỉ lên tiếng khi tin nhắn có nguy cơ CAO (để không làm phiền).
-// Cần 2 biến môi trường trên Vercel: LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN
+// 🤖 LINE Bot chống lừa đảo cho người nước ngoài ở Đài Loan (Việt, Anh, Trung)
+// Nhận webhook → đối chiếu link/QR với danh sách 165 + mô hình V1 → trả lời bằng reply message.
+// Không lưu tin nhắn hay ảnh. Cần biến môi trường: LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN
 
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import { chuanBiV1, xacSuatV1, kiemTraDauHieu, ketHop } from "../mo_hinh.js";
+import { T } from "../lib/loi_nhan.js";
+import { DU_LIEU, timLink, traCuu } from "../lib/kiem_tra_link.js";
+import { docQR } from "../lib/doc_qr.js";
+import { traLoiMenu } from "../lib/menu.js";
 
 const require = createRequire(import.meta.url);
 const v1 = chuanBiV1(require("../mo_hinh.json"));
@@ -14,96 +16,70 @@ const v1 = chuanBiV1(require("../mo_hinh.json"));
 const TRANG_WEB = "https://scam-detector-q2n8.vercel.app";
 const NGUONG_CAO = 0.7;
 const NGUONG_NGO = 0.5;
+const ANH_TOI_DA = 10 * 1024 * 1024;
 
-// ---------- Đoán ngôn ngữ của tin nhắn để trả lời cùng ngôn ngữ ----------
-function doanNgonNgu(text) {
+// ---------- Ngôn ngữ ----------
+/** Đoán từ chữ; trả về null nếu không đủ chắc (ví dụ tin chỉ có link). */
+export function doanNgonNgu(tin) {
+  const text = timLink(tin).reduce((s, l) => s.replace(l.link, " "), tin); // chữ trong link không tính
   if (/[㐀-鿿]/.test(text)) return "zh";
-  if (/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(text)) return "vi";
-  return "en";
+  if (/[ăâđêôơưàảãạằắẳẵặầấẩẫậèẻẽẹềếểễệìỉĩịòỏõọồốổỗộờớởỡợùủũụừứửữựỳỷỹỵ]/i.test(text)) return "vi";
+  return (text.match(/[a-z]{2,}/gi) ?? []).length >= 3 ? "en" : null;
 }
 
-const T = {
-  zh: {
-    high: "🔴 高度疑似詐騙", mid: "🟠 有可疑跡象", low: "🟢 未發現明顯詐騙跡象",
-    likely: "詐騙可能性", signs: "發現的跡象：", todo: "建議：",
-    adviceHigh: ["不要點擊訊息中的連結", "不要轉帳，也不要提供 OTP 驗證碼", "有疑慮請撥打 165 反詐騙專線"],
-    adviceMid: ["先不要照著訊息要求做", "自行查詢官方客服電話確認", "對方自稱親友時，用原本的號碼回撥確認"],
-    adviceLow: ["看起來正常，但若有人要求轉帳或驗證碼，仍請提高警覺"],
-    sig: {
-      rut_gon: (l) => `短網址 ${l} 會隱藏真實網站`,
-      duoi_la: (l) => `網域 ${l} 結尾少見，常見於詐騙網站`,
-      gia_dang: (l) => `網域 ${l} 疑似仿冒銀行或郵局`,
-      co_link: (l) => `含有連結 ${l}，確定是官方網站再點`,
-      lien_he: () => `要求加 LINE／Zalo／Telegram，是常見詐騙手法`,
-    },
-    more: "完整分析", disclaimer: "※ 結果由 AI 預測，可能有誤。",
-    group: (p) => `⚠️ 詐騙檢查小幫手提醒：上面這則訊息很可能是詐騙（${p}）。請不要點擊連結、不要轉帳，有疑慮請撥打 165。`,
-    hello: "你好！我是詐騙檢查小幫手 🛡️\n\n把收到的可疑訊息「轉傳」或貼給我，我會幫你判斷是不是詐騙。\n支援中文、Tiếng Việt、English。\n\n也可以把我加入家人群組，遇到高風險訊息我會主動提醒。",
-    joined: "大家好！我是詐騙檢查小幫手 🛡️\n群組裡出現高度疑似詐騙的訊息時，我會提醒大家。平常我不會發言。",
-    notText: "目前我只能檢查文字訊息喔。請把訊息內容複製後貼給我。",
-  },
-  vi: {
-    high: "🔴 Nguy cơ lừa đảo cao", mid: "🟠 Có dấu hiệu đáng ngờ", low: "🟢 Chưa thấy dấu hiệu lừa đảo",
-    likely: "Khả năng lừa đảo", signs: "Dấu hiệu phát hiện:", todo: "Bạn nên:",
-    adviceHigh: ["Không bấm vào đường link trong tin nhắn", "Không chuyển tiền, không đọc mã OTP cho ai", "Khi nghi ngờ, gọi 113 hoặc số tổng đài in trên thẻ ngân hàng"],
-    adviceMid: ["Đừng làm theo yêu cầu trong tin nhắn ngay", "Tự tìm số tổng đài chính thức để xác minh", "Nếu người gửi tự xưng là người quen, gọi lại bằng số cũ"],
-    adviceLow: ["Tin nhắn có vẻ bình thường, nhưng vẫn cẩn thận nếu ai đó đòi chuyển tiền hoặc mã xác nhận"],
-    sig: {
-      rut_gon: (l) => `Link rút gọn ${l} che giấu trang web thật`,
-      duoi_la: (l) => `Tên miền ${l} có đuôi lạ, hay gặp ở web lừa đảo`,
-      gia_dang: (l) => `Tên miền ${l} bắt chước ngân hàng hoặc bưu điện`,
-      co_link: (l) => `Có đường link ${l}, chỉ bấm nếu chắc là trang chính thức`,
-      lien_he: () => `Mời chuyển sang LINE/Zalo/Telegram, một thủ đoạn thường gặp`,
-    },
-    more: "Xem phân tích đầy đủ", disclaimer: "※ Kết quả do AI dự đoán và có thể sai.",
-    group: (p) => `⚠️ Trợ lý kiểm tra lừa đảo nhắc: tin nhắn phía trên rất có thể là lừa đảo (${p}). Đừng bấm link, đừng chuyển tiền.`,
-    hello: "Xin chào! Mình là trợ lý kiểm tra tin nhắn lừa đảo 🛡️\n\nHãy chuyển tiếp hoặc dán tin nhắn đáng ngờ cho mình, mình sẽ kiểm tra giúp.\nHỗ trợ 中文, Tiếng Việt, English.\n\nBạn cũng có thể thêm mình vào nhóm gia đình, mình sẽ cảnh báo khi có tin nguy cơ cao.",
-    joined: "Chào cả nhà! Mình là trợ lý kiểm tra lừa đảo 🛡️\nMình chỉ lên tiếng khi trong nhóm có tin nhắn nguy cơ lừa đảo cao.",
-    notText: "Hiện mình chỉ kiểm tra được tin nhắn dạng chữ. Bạn hãy sao chép nội dung rồi dán cho mình nhé.",
-  },
-  en: {
-    high: "🔴 High scam risk", mid: "🟠 Looks suspicious", low: "🟢 No clear signs of a scam",
-    likely: "Scam likelihood", signs: "What I found:", todo: "What to do:",
-    adviceHigh: ["Don't tap any link in the message", "Don't send money or share a one-time code (OTP)", "If in doubt, call your bank on the number on your card"],
-    adviceMid: ["Don't act on the message right away", "Look up the official number yourself and call to check", "If they claim to be someone you know, call them on their old number"],
-    adviceLow: ["Looks normal, but stay careful if anyone asks for money or a verification code"],
-    sig: {
-      rut_gon: (l) => `Short link ${l} hides the real site`,
-      duoi_la: (l) => `Domain ${l} has an unusual ending common on scam sites`,
-      gia_dang: (l) => `Domain ${l} imitates a bank or postal service`,
-      co_link: (l) => `Contains the link ${l}; open it only if you're sure it's official`,
-      lien_he: () => `Asks you to move to LINE/Zalo/Telegram, a common scam tactic`,
-    },
-    more: "Full analysis", disclaimer: "※ AI predictions can be wrong.",
-    group: (p) => `⚠️ Scam check: the message above is very likely a scam (${p}). Don't tap links or send money.`,
-    hello: "Hi! I'm the scam message checker 🛡️\n\nForward or paste a suspicious message to me and I'll check it.\nI understand 中文, Tiếng Việt and English.\n\nAdd me to a family group and I'll warn everyone about high-risk messages.",
-    joined: "Hi everyone! I'm the scam message checker 🛡️\nI'll only speak up when a message in this group looks like a likely scam.",
-    notText: "I can only check text messages for now. Please copy the message text and paste it here.",
-  },
-};
+/** Ưu tiên chữ trong tin; chữ Latin không dấu thì tin theo ngôn ngữ trong hồ sơ LINE. */
+async function chonNgonNgu(text, userId) {
+  const doan = doanNgonNgu(text);
+  if (doan && doan !== "en") return doan;
+  const hoSo = await ngonNguHoSo(userId);
+  if (doan === "en") return hoSo === "vi" ? "vi" : "en";
+  return hoSo;
+}
 
 // ---------- Phân tích ----------
+// Không để link đáng ngờ bấm được trong câu trả lời của bot
+const voHieu = (s) => String(s).replace(/^https?:\/\//i, "").replace(/\./g, "[.]");
+
 export function phanTich(text) {
-  const p1 = xacSuatV1(text, v1);
+  const links = timLink(text);
+  const ghiNhan = links.map((l) => ({ ...l, banGhi: traCuu(l) }));
   const { canhBao, linkNguyHiem } = kiemTraDauHieu(text);
-  const p = ketHop(p1, null, linkNguyHiem); // bot dùng V1 + kiểm tra link (V2 quá nặng cho máy chủ miễn phí)
-  return { p, canhBao };
+  // Mô hình cần có chữ ngoài link thì mới có ý nghĩa
+  const chu = links.reduce((s, l) => s.replace(l.link, " "), text).replace(/https?:\/\//g, "").trim();
+  const dungMoHinh = chu.length >= 8;
+  const p = dungMoHinh ? ketHop(xacSuatV1(text, v1), null, linkNguyHiem) : null;
+
+  let muc = "none";
+  if (ghiNhan.some((l) => l.banGhi) || p >= NGUONG_CAO) muc = "high";
+  else if (p >= NGUONG_NGO || linkNguyHiem) muc = "mid";
+  return { muc, p, ghiNhan, canhBao };
 }
 
-export function soanTraLoi(text) {
-  const lang = doanNgonNgu(text);
+export function soanTraLoi(text, lang, dauDong = []) {
   const t = T[lang];
-  const { p, canhBao } = phanTich(text);
-  const muc = p >= NGUONG_CAO ? "high" : p >= NGUONG_NGO ? "mid" : "low";
-  const pct = `${Math.round(p * 100)}%`;
-  const dong = [`${t[muc]}`, `${t.likely}: ${pct}`];
-  if (canhBao.length) {
-    dong.push("", t.signs, ...canhBao.map((c) => `• ${t.sig[c.loai](c.link ?? "")}`));
+  const { muc, p, ghiNhan, canhBao } = phanTich(text);
+  const dong = [...dauDong, t[muc]];
+  if (p !== null && muc !== "none") dong.push(`${t.likely}: ${Math.round(p * 100)}%`);
+
+  for (const l of ghiNhan.slice(0, 5)) {
+    if (l.banGhi) dong.push("", t.listed(voHieu(l.banGhi.muc), l.banGhi.ngay));
+    else dong.push("", t.noRecord(voHieu(l.may)));
   }
-  const loiKhuyen = { high: t.adviceHigh, mid: t.adviceMid, low: t.adviceLow }[muc];
-  dong.push("", t.todo, ...loiKhuyen.map((x) => `• ${x}`));
-  dong.push("", `${t.more}: ${TRANG_WEB}`, t.disclaimer);
-  return { text: dong.join("\n"), p, lang };
+  if (!ghiNhan.length && muc === "none") dong.push("", t.noRecordText);
+
+  const dauHieu = canhBao.filter((c) => t.sig[c.loai]);
+  if (dauHieu.length) dong.push("", t.signs, ...dauHieu.map((c) => `• ${t.sig[c.loai](voHieu(c.link ?? ""))}`));
+  dong.push("", t.todo, ...(muc === "none" ? t.adviceNone : t.adviceRisk).map((x) => `• ${x}`));
+  if (ghiNhan.length) dong.push("", t.source(DU_LIEU.tai_ngay));
+  if (t.more) dong.push("", `${t.more}: ${TRANG_WEB}`);
+  return { text: dong.join("\n"), muc };
+}
+
+export function traLoiQR(noiDung, lang) {
+  const t = T[lang];
+  if (/^https?:\/\/(line\.me\/(R\/)?ti\/|lin\.ee\/)/i.test(noiDung)) return [`${t.none}\n\n${t.lineAdd}\n• ${t.adviceNone.join("\n• ")}`];
+  const rutGon = noiDung.length > 200 ? `${noiDung.slice(0, 200)}…` : noiDung;
+  return [soanTraLoi(noiDung.slice(0, 2000), lang, [t.qr(voHieu(rutGon)), ""]).text];
 }
 
 // ---------- LINE API ----------
@@ -114,7 +90,7 @@ async function traLoi(replyToken, texts) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}`,
     },
-    body: JSON.stringify({ replyToken, messages: texts.map((text) => ({ type: "text", text: text.slice(0, 5000) })) }),
+    body: JSON.stringify({ replyToken, messages: texts.slice(0, 5).map((text) => ({ type: "text", text: text.slice(0, 5000) })) }),
   });
   if (!r.ok) console.error("LINE reply error", r.status, await r.text());
 }
@@ -133,28 +109,76 @@ async function docBody(req) {
   return Buffer.concat(chunks);
 }
 
+// ---------- Hồ sơ và ảnh ----------
+const auth = () => ({ Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}` });
+
+// Chỉ đọc ngôn ngữ để trả lời đúng tiếng; không lưu
+async function ngonNguHoSo(userId) {
+  if (!userId) return null;
+  try {
+    const r = await fetch(`https://api.line.me/v2/bot/profile/${encodeURIComponent(userId)}`, { headers: auth(), signal: AbortSignal.timeout(3000) });
+    const ma = r.ok ? String((await r.json()).language ?? "").slice(0, 2).toLowerCase() : "";
+    return T[ma] ? ma : null;
+  } catch {
+    return null;
+  }
+}
+
+async function taiAnh(messageId) {
+  const r = await fetch(`https://api-data.line.me/v2/bot/message/${encodeURIComponent(messageId)}/content`, { headers: auth(), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`LINE content ${r.status}`);
+  if (Number(r.headers.get("content-length")) > ANH_TOI_DA) throw new Error("anh qua lon");
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > ANH_TOI_DA) throw new Error("anh qua lon");
+  return buf;
+}
+
+// Chưa biết ngôn ngữ thì gửi cả tiếng Anh và tiếng Trung trong cùng một reply
+const cacNgonNgu = (lang) => (lang ? [lang] : ["en", "zh"]);
+
+async function xuLyAnh(ev) {
+  const lang = await ngonNguHoSo(ev.source?.userId);
+  let noiDung;
+  try {
+    noiDung = docQR(await taiAnh(ev.message.id));
+  } catch (e) {
+    console.error("image error:", e.message);
+    return traLoi(ev.replyToken, cacNgonNgu(lang).map((l) => T[l].imgError));
+  }
+  if (!noiDung) return traLoi(ev.replyToken, cacNgonNgu(lang).map((l) => T[l].noQR));
+  return traLoi(ev.replyToken, cacNgonNgu(lang).flatMap((l) => traLoiQR(noiDung, l)));
+}
+
 async function xuLySuKien(ev) {
   const trongNhom = ev.source?.type === "group" || ev.source?.type === "room";
 
-  if (ev.type === "follow") return traLoi(ev.replyToken, [T.zh.hello, T.vi.hello]);
-  if (ev.type === "join") return traLoi(ev.replyToken, [T.zh.joined]);
+  if (ev.type === "follow") {
+    const lang = await ngonNguHoSo(ev.source?.userId);
+    return traLoi(ev.replyToken, (lang ? [lang] : ["zh", "vi", "en"]).map((l) => T[l].hello));
+  }
+  if (ev.type === "join") return traLoi(ev.replyToken, [T.zh.hello, T.en.hello]);
   if (ev.type !== "message") return;
 
   if (ev.message.type !== "text") {
-    if (!trongNhom) return traLoi(ev.replyToken, [T.zh.notText + "\n\n" + T.vi.notText]);
-    return;
+    if (trongNhom) return; // trong nhóm không tải ảnh của mọi người
+    if (ev.message.type === "image" && ev.message.contentProvider?.type === "line") return xuLyAnh(ev);
+    return traLoi(ev.replyToken, cacNgonNgu(await ngonNguHoSo(ev.source?.userId)).map((l) => T[l].notText));
   }
 
   const text = ev.message.text.trim();
   if (!text) return;
-  const kq = soanTraLoi(text);
 
   if (trongNhom) {
-    // Trong nhóm: chỉ cảnh báo khi nguy cơ cao
-    if (kq.p >= NGUONG_CAO) return traLoi(ev.replyToken, [T[kq.lang].group(`${Math.round(kq.p * 100)}%`)]);
+    // Trong nhóm: chỉ lên tiếng khi nguy cơ cao
+    const lang = doanNgonNgu(text) ?? "zh";
+    if (traLoiMenu(text) !== null) return; // chữ trên nút menu, không phải tin cần cảnh báo
+    if (phanTich(text).muc === "high") return traLoi(ev.replyToken, [T[lang].group]);
     return;
   }
-  return traLoi(ev.replyToken, [kq.text]);
+  if (traLoiMenu(text) !== null) return traLoi(ev.replyToken, [traLoiMenu(text, await ngonNguHoSo(ev.source?.userId))]);
+
+  const lang = await chonNgonNgu(text, ev.source?.userId);
+  return traLoi(ev.replyToken, cacNgonNgu(lang).map((l) => soanTraLoi(text, l).text));
 }
 
 // ---------- Hàm chính của Vercel ----------

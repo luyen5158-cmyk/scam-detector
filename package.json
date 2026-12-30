@@ -1,5 +1,13 @@
 {
   "name": "scam-detector",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "qrcode": "^1.5.4"
+  }
 }
