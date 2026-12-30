@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kiểm tra tin nhắn lừa đảo</title>
 <meta name="description" content="Kiểm tra tin nhắn lừa đảo bằng AI, hỗ trợ Tiếng Việt, 中文（繁體）và English. AI chạy ngay trên trình duyệt.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- Phông chữ: dùng bản trong vendor/ nếu có, nếu không thì lấy từ Google Fonts -->
+<link href="vendor/fonts/fonts.css" rel="stylesheet" onerror="this.onerror=null;this.href='https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap'">
 <style>
   :root {
     --paper: #F3F5F8;
@@ -472,7 +471,18 @@ datTrangThai("sV2", 0);
 
 (async () => {
   try {
-    const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+    // Đã chạy tai_offline.py thì dùng thư viện và mô hình trong vendor/, không cần mạng
+    const coBanMay = await fetch("./vendor/transformers/transformers.min.js", { method: "HEAD" })
+      .then((r) => r.ok).catch(() => false);
+    const { pipeline, env } = await import(coBanMay
+      ? "./vendor/transformers/transformers.min.js"
+      : "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+    if (coBanMay) {
+      env.allowRemoteModels = false;
+      env.allowLocalModels = true;
+      env.localModelPath = new URL("./vendor/models/", location.href).pathname;
+      env.backends.onnx.wasm.wasmPaths = new URL("./vendor/transformers/", location.href).href;
+    }
     encoder = await pipeline("feature-extraction", m.v2.encoder, {
       dtype: "q8",
       progress_callback: (p) => {
