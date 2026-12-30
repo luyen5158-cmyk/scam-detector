@@ -1,2 +1,4 @@
 vendor/
 .DS_Store
+du_lieu/
+__pycache__/

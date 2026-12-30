@@ -21,7 +21,29 @@ Hệ thống kết hợp 3 lớp:
 
 **Kết quả cuối (V3)** = trung bình xác suất của V1 và V2. Nếu phát hiện link nguy hiểm, mức rủi ro được nâng lên ít nhất 85%.
 
-## Kết quả thực nghiệm
+## Mô hình hiện tại (cập nhật 31/12/2026)
+
+`mo_hinh.json` được huấn luyện lại bằng `huan_luyen.py`, thêm SMS tiếng Việt thật và 56 câu trò chuyện tự soạn (`du_lieu_tro_chuyen.csv`, kèm bản viết thường).
+
+**597 tin SMS tiếng Việt thật, không dùng để huấn luyện** (158 rác/lừa đảo, 439 tin thường; ngưỡng cảnh báo 50%):
+
+| | Bắt được (cũ → mới) | Báo nhầm (cũ → mới) | F1 (cũ → mới) |
+|---|---|---|---|
+| Trang web | 75% → 93% | 48% → 10% | 0.487 → 0.838 |
+| LINE Bot | 89% → 94% | 84% → 8% | 0.420 → 0.868 |
+
+**243 tin của bộ test ban đầu:**
+
+| Trang web | F1 | zh | vi | en | Báo nhầm |
+|---|---|---|---|---|---|
+| Cũ | 0.958 | 23/27 | 25/28 | 185/188 | 3/122 |
+| Mới | 0.939 | 23/27 | 25/28 | 180/188 | 10/122 |
+
+Lưu ý: 597 tin test cùng nguồn với dữ liệu huấn luyện mới nên kết quả có thể lạc quan hơn thực tế (đã bỏ 68 tin huấn luyện trùng). Tiếng Trung chưa được bổ sung dữ liệu. Notebook và bản Gradio vẫn dùng dữ liệu cũ.
+
+Dữ liệu SMS tiếng Việt: [vietnamese_sms_dataset](https://github.com/trannguyenthaituan251209/vietnamese_sms_dataset) của Trần Nguyễn Thái Tuấn và nhóm tác giả, giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Các chỗ đã ẩn danh được điền số ngẫu nhiên khi huấn luyện.
+
+## Kết quả thực nghiệm (mô hình ban đầu)
 
 Tập test gồm 243 tin nhắn (30% dữ liệu, chia phân tầng theo ngôn ngữ và nhãn).
 
