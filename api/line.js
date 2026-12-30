@@ -11,7 +11,7 @@ import { chuanBiV1, xacSuatV1, kiemTraDauHieu, ketHop } from "../mo_hinh.js";
 const require = createRequire(import.meta.url);
 const v1 = chuanBiV1(require("../mo_hinh.json"));
 
-const TRANG_WEB = "https://scam-detector-lilac.vercel.app";
+const TRANG_WEB = "https://scam-detector-q2n8.vercel.app";
 const NGUONG_CAO = 0.7;
 const NGUONG_NGO = 0.5;
 
